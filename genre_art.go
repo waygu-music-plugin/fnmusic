@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ import (
 type genreTheme struct {
 	name     string
 	keys     []string
-	from, to ui.Color
+	from, to style.Color
 	draw     func(p *ui.Painter, g geo)
 }
 
@@ -30,16 +31,16 @@ func (g geo) x(f float32) float32 { return g.r.X + g.r.W*f }
 func (g geo) y(f float32) float32 { return g.r.Y + g.r.H*f }
 func (g geo) s(f float32) float32 { return g.r.W * f }
 
-func (g geo) circle(p *ui.Painter, x, y, r float32, c ui.Color) {
+func (g geo) circle(p *ui.Painter, x, y, r float32, c style.Color) {
 	p.FillPath(new(ui.Path).Circle(g.x(x), g.y(y), g.s(r)), c)
 }
 
-func (g geo) ring(p *ui.Painter, x, y, r, w float32, c ui.Color) {
+func (g geo) ring(p *ui.Painter, x, y, r, w float32, c style.Color) {
 	p.StrokePath(new(ui.Path).Circle(g.x(x), g.y(y), g.s(r)), g.s(w), c)
 }
 
 // poly fills the polygon of points, given as x, y fractions in turn.
-func (g geo) poly(p *ui.Painter, c ui.Color, pts ...float32) {
+func (g geo) poly(p *ui.Painter, c style.Color, pts ...float32) {
 	path := new(ui.Path).MoveTo(g.x(pts[0]), g.y(pts[1]))
 	for i := 2; i+1 < len(pts); i += 2 {
 		path.LineTo(g.x(pts[i]), g.y(pts[i+1]))
@@ -47,18 +48,18 @@ func (g geo) poly(p *ui.Painter, c ui.Color, pts ...float32) {
 	p.FillPath(path.Close(), c)
 }
 
-func (g geo) line(p *ui.Painter, x0, y0, x1, y1, w float32, c ui.Color) {
+func (g geo) line(p *ui.Painter, x0, y0, x1, y1, w float32, c style.Color) {
 	p.Line(g.x(x0), g.y(y0), g.x(x1), g.y(y1), g.s(w), c)
 }
 
-func (g geo) rect(p *ui.Painter, x, y, w, h, radius float32, c ui.Color) {
+func (g geo) rect(p *ui.Painter, x, y, w, h, radius float32, c style.Color) {
 	p.Fill(ui.Rect{X: g.x(x), Y: g.y(y), W: g.s(w), H: g.r.H * h}, c, g.s(radius))
 }
 
 func sin(a float64) float32 { return float32(math.Sin(a)) }
 func cos(a float64) float32 { return float32(math.Cos(a)) }
 
-var white = ui.RGB(255, 255, 255)
+var white = style.RGB(255, 255, 255)
 
 // genreThemeFor is the drawn cover of a style, by its name, or nil for one
 // to make a pattern for. The first theme a name has a key of wins, so the
@@ -108,8 +109,8 @@ func drawGenreArt(p *ui.Painter, r ui.Rect, name string, radius float32) {
 
 // genreArt is a box of size, its corners rounded by radius, showing the
 // cover of the style called name.
-func genreArt(c *ui.Context, name string, size, radius float32) ui.Element {
-	return ui.Box(c).Size(size, size).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+func genreArt(name string, size, radius float32) ui.Element {
+	return ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawGenreArt(p, r, name, radius)
 	})
 }

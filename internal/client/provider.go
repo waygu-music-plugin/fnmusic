@@ -159,7 +159,7 @@ func (p *Provider) Cover(ctx context.Context, raw string, size int) ([]byte, err
 	const prefix = "fnmusic://cover/"
 	rest, ok := strings.CutPrefix(raw, prefix)
 	if !ok {
-		return network.Fetch(raw)
+		return network.FetchContext(ctx, raw)
 	}
 	id, query, _ := strings.Cut(rest, "?")
 	id, err := url.PathUnescape(id)

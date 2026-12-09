@@ -3,7 +3,9 @@ package fnmusic
 import (
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/waygu-music-plugin/sdk/desktop"
 )
 
 type sortField struct {
@@ -30,37 +32,52 @@ func (s sortControl) normalized() (sortField, string) {
 	return sortField{field: defField, label: defField}, defOrder
 }
 
-func (s sortControl) button(c *ui.Context, key string) ui.Element {
-	field, order := s.normalized()
-	arrow := "↑"
-	if order == backend.SortOrderDesc {
-		arrow = "↓"
+func (s sortControl) button(key string) ui.Element {
+	current := ui.NewSignal(s.current)
+	choice := func() (sortField, string) {
+		control := s
+		control.current = current.Get()
+		return control.normalized()
 	}
-	b := ui.ButtonBase(c.Key(key)).Height(30).PaddingX(12).Radius(999).Gap(6).AlignItems(ui.Center).FocusRing(false).Label("排序")
-	if b.Hovered() {
-		b.Background(c.Theme().Text.Alpha(0.06))
+	change := func(value string) {
+		current.Set(value)
+		s.onSort(value)
 	}
+	b := ui.ButtonBase().Key(key).Style(style.Height(30), style.Padding(0, 12, 0, 12), style.Radius(999), style.Gap(6), style.Align(style.Center)).FocusRing(false).Label("排序")
+	b.Style(style.Hover(style.Background(style.Palette.Text.Alpha(.06))))
 	b.Children(func() {
-		ui.Text(c, "排序 · "+field.label+" "+arrow).FontSize(12.5).TextColor(c.Theme().TextMuted)
+		ui.Text(func() string {
+			field, order := choice()
+			arrow := "↑"
+			if order == backend.SortOrderDesc {
+				arrow = "↓"
+			}
+			return "排序 · " + field.label + " " + arrow
+		}).Style(style.FontSize(12.5), style.TextColor(style.Palette.TextMuted))
 	})
 	b.Menu(func(m *ui.Menu) {
+		field, order := choice()
 		for _, option := range s.fields {
-			if m.Item(option.label).Checked(option.field == field.field).Chosen() && option.field != field.field {
-				_, defaultOrder, _ := backend.SplitSort(s.policy.Default)
-				s.onSort(backend.SortValue(option.field, defaultOrder))
-			}
+			m.Item(option.label).Checked(option.field == field.field).OnClick(func() {
+				if option.field != field.field {
+					_, defaultOrder, _ := backend.SplitSort(s.policy.Default)
+					change(backend.SortValue(option.field, defaultOrder))
+				}
+			})
 		}
 		m.Separator()
-		for _, choice := range []struct {
+		for _, option := range []struct {
 			order string
 			label string
 		}{
 			{backend.SortOrderAsc, "升序 ↑"},
 			{backend.SortOrderDesc, "降序 ↓"},
 		} {
-			if m.Item(choice.label).Checked(order == choice.order).Chosen() && order != choice.order {
-				s.onSort(backend.SortValue(field.field, choice.order))
-			}
+			m.Item(option.label).Checked(order == option.order).OnClick(func() {
+				if order != option.order {
+					change(backend.SortValue(field.field, option.order))
+				}
+			})
 		}
 	})
 	return b
@@ -134,16 +151,15 @@ func (h *Home) listSort(l *List) (sortControl, bool) {
 	}
 }
 
-func (h *Home) artistTabs(c *ui.Context, id int64, ref string, active int) {
-	at := active
-	if !segmented(c.Key("fnmusic-artist-tabs"), &at, "歌曲", "专辑") {
-		return
-	}
-	route := ArtistSongsRoute(id, ref)
-	if at == 1 {
-		route.Page = PageArtistAlbums
-	}
-	h.navigate(route)
+func (h *Home) artistTabs(id int64, ref string, active int) {
+	at := ui.NewSignal(active)
+	desktop.Segmented(at, "歌曲", "专辑").OnChange(func() {
+		route := ArtistSongsRoute(id, ref)
+		if at.Get() == 1 {
+			route.Page = PageArtistAlbums
+		}
+		h.navigate(route)
+	})
 }
 
 func (h *Home) librarySort() sortControl {
@@ -151,7 +167,7 @@ func (h *Home) librarySort() sortControl {
 	return newSortControl(backend.LibrarySortPolicy, librarySortFields, c.LibrarySort, func(v string) {
 		c.LibrarySort = v
 		h.rememberSort(sortKeyLibrary, v)
-		h.host.Invalidate()
+		h.applyListSort(c)
 	})
 }
 
@@ -160,7 +176,7 @@ func (h *Home) favoriteSort() sortControl {
 	return newSortControl(backend.FavoriteSortPolicy, favoriteSortFields, c.FavoriteSort, func(v string) {
 		c.FavoriteSort = v
 		h.rememberSort(sortKeyFavorites, v)
-		h.host.Invalidate()
+		h.applyListSort(c)
 	})
 }
 
@@ -181,7 +197,7 @@ func (h *Home) albumTrackSort() sortControl {
 	return newSortControl(backend.AlbumTrackSortPolicy, albumTrackSortFields, c.AlbumDetailSort, func(v string) {
 		c.AlbumDetailSort = v
 		h.rememberSort(sortKeyAlbumDetail, v)
-		h.host.Invalidate()
+		h.applyListSort(c)
 	})
 }
 
@@ -202,7 +218,7 @@ func (h *Home) artistTrackSort() sortControl {
 	return newSortControl(backend.ArtistTrackSortPolicy, artistTrackSortFields, c.ArtistTrackSort, func(v string) {
 		c.ArtistTrackSort = v
 		h.rememberSort(sortKeyArtistTracks, v)
-		h.host.Invalidate()
+		h.applyListSort(c)
 	})
 }
 
@@ -235,6 +251,14 @@ func (h *Home) genreTrackSort() sortControl {
 	return newSortControl(backend.GenreTrackSortPolicy, genreTrackSortFields, c.GenreTrackSort, func(v string) {
 		c.GenreTrackSort = v
 		h.rememberSort(sortKeyGenreTracks, v)
-		h.host.Invalidate()
+		h.applyListSort(c)
 	})
+}
+
+func (h *Home) applyListSort(c *Catalog) {
+	if h.route.Page == PageLibrary {
+		c.ListFor(backend.LibraryID)
+		return
+	}
+	c.ListForRoute(h.route.ID, h.route.Kind, h.route.Query)
 }

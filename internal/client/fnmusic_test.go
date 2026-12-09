@@ -48,8 +48,7 @@ func TestCapCover(t *testing.T) {
 	}
 }
 
-// Large Feiniu covers omit the size hint and keep the service's original
-// image, while small covers ask for and return the bounded 240px form.
+// Feiniu bounds small and card covers even when the server ignores the size hint.
 func TestCoverModes(t *testing.T) {
 	var source bytes.Buffer
 	if err := png.Encode(&source, image.NewRGBA(image.Rect(0, 0, 640, 640))); err != nil {
@@ -63,8 +62,8 @@ func TestCoverModes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sizes := []int{240, 600}
-	wants := []int{240, 640}
+	sizes := []int{240, CardCoverSize, 600}
+	wants := []int{240, CardCoverSize, 640}
 	for i, size := range sizes {
 		data, err := c.Cover("cover", size)
 		if err != nil {
@@ -77,7 +76,7 @@ func TestCoverModes(t *testing.T) {
 		if got := img.Bounds().Dx(); got != wants[i] {
 			t.Errorf("size %d decoded width %d, want %d", size, got, wants[i])
 		}
-		if size > coverCompressedSize && !bytes.Equal(data, s.source) {
+		if size > CardCoverSize && !bytes.Equal(data, s.source) {
 			t.Errorf("size %d changed the original large-cover bytes", size)
 		}
 	}
@@ -88,7 +87,10 @@ func TestCoverModes(t *testing.T) {
 	if got := s.queries[0].Get("size"); got != "240" {
 		t.Errorf("small cover size query %q, want 240", got)
 	}
-	if got := s.queries[1].Get("size"); got != "" {
+	if got := s.queries[1].Get("size"); got != strconv.Itoa(CardCoverSize) {
+		t.Errorf("card cover size query %q, want %d", got, CardCoverSize)
+	}
+	if got := s.queries[2].Get("size"); got != "" {
 		t.Errorf("large cover size query %q, want omitted", got)
 	}
 }

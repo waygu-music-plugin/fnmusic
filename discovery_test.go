@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 	"github.com/waygu-music-plugin/sdk/pluginapi"
@@ -84,13 +85,11 @@ func TestDiscoveryChartNavigationFollowsAccount(t *testing.T) {
 	preview := paging.New[pluginapi.Track](discoveryPreviewSize, 0, nil, nil)
 	preview.Land(0, []pluginapi.Track{{Name: "第一名"}}, 1)
 	s.Catalog().discoveryPreviews = map[string]*paging.Pager[pluginapi.Track]{chart.Ref: preview}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			ui.Column(c).Width(sidebarWidth).Padding(14).Children(func() { h.sidebar(c) })
-			ui.Column(c).Grow(1).Children(func() {
-				if h.Route().Page == PageDiscover {
-					h.Content(c)
-				}
+	tt := ui.NewTester(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Style(style.Width(sidebarWidth), style.Padding(14)).Children(func() { h.sidebar() })
+			ui.Column().Style(style.Grow(1)).Children(func() {
+				ui.Show(func() bool { return h.navigation.Get().route.Page == PageDiscover }, h.Content)
 			})
 		})
 	}, 1180, 780)

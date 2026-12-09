@@ -2,6 +2,7 @@ package fnmusic
 
 import (
 	"context"
+	"reflect"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -13,39 +14,45 @@ import (
 // Home owns the Feiniu navigation and page selection. It deliberately does
 // not know the root app's route type or render implementation.
 type Home struct {
-	state   *State
-	scope   context.Context
-	host    Host
-	runtime *RuntimeAdapter
-	route   Route
-	history []Route
-	forward []Route
+	favoriteView       *ui.Signal[uint64]
+	state              *State
+	scope              context.Context
+	host               Host
+	runtime            *RuntimeAdapter
+	route              Route
+	history            []Route
+	forward            []Route
+	navigation         *ui.Signal[navigationView]
+	connection         *ui.Signal[connectionView]
+	playlistView       *ui.Signal[[]pluginapi.Playlist]
+	discoveryBusy      *ui.Signal[bool]
+	nowPlayingViewOpen *ui.Signal[bool]
 
-	laidOutRoute                Route
-	trackList, platformCardList ui.ListState
-	platformHeroSince           time.Time
-	underTop, underBottom       bool
-	rowBars                     barState
+	laidOutRoute            Route
+	trackScroll, cardScroll *ui.ScrollState
+	platformHeroSince       time.Time
+	underTop, underBottom   bool
+	edgeRevision            *ui.Signal[uint64]
+	rowBars                 barState
 	playbackView
 
-	searchInput ui.Handle
+	searchInput ui.Element
 
-	// form survives rebuilds of the settings window, as text input state must
-	// belong to the platform view rather than a local render closure.
+	// Keep the connection draft with the platform until the settings window opens.
 	formAddress, formUser, formPassword string
 	formCode                            string
 	formMode                            string
 	formHTTPS                           bool
-	connectionOpen                      bool
-	connectionBusy                      bool
-	connectionError                     string
+	connectionOpen                      *ui.Signal[bool]
+	connectionBusy                      *ui.Signal[bool]
+	connectionError                     *ui.Signal[string]
 	connectionGen                       uint64
-	accountOpen                         bool
+	accountOpen                         *ui.Signal[bool]
 	search                              string
 	sortGen                             uint64
-	navScroll                           ui.ScrollState
-	nameOpen                            bool
-	deleteOpen                          bool
+	navScroll                           *ui.ScrollState
+	nameOpen                            *ui.Signal[bool]
+	deleteOpen                          *ui.Signal[bool]
 	name                                string
 	rename                              *pluginapi.Playlist
 	delete                              *pluginapi.Playlist
@@ -53,6 +60,49 @@ type Home struct {
 	addList                             *List
 	folders                             *folderViewState
 	locateGen                           uint64
+}
+
+type navigationView struct {
+	route         Route
+	back, forward bool
+}
+
+type connectionView struct {
+	connecting, connected bool
+	username, errorText   string
+	folderEnabled         bool
+}
+
+func (h *Home) publishNavigation() {
+	h.navigation.Set(navigationView{h.route, h.CanBack(), h.CanForward()})
+}
+
+func (h *Home) publishConnection() {
+	if h.state != nil {
+		view := connectionView{
+			connecting: h.state.Connecting(), connected: h.state.Connected(),
+			username: h.state.Config().Username, folderEnabled: h.state.FolderViewEnabled(),
+		}
+		if err := h.state.Error(); err != nil {
+			view.errorText = err.Error()
+		}
+		h.connection.Set(view)
+		if h.discoveryBusy != nil && !view.connected {
+			h.discoveryBusy.Set(false)
+		}
+		h.publishPlaylists()
+	}
+}
+
+func (h *Home) publishPlaylists() {
+	if h.playlistView != nil && h.state != nil {
+		h.playlistView.Set(h.state.Playlists())
+	}
+}
+
+func (h *Home) setNowPlaying(open bool) {
+	h.nowPlaying = open
+	h.nowPlayingViewOpen.Set(open)
 }
 
 func (h *Home) postCurrent(gen uint64, fn func()) {
@@ -86,7 +136,19 @@ func NewHome(state *State, host Host, runtimes ...*RuntimeAdapter) *Home {
 	if runtime == nil {
 		runtime = NewRuntime(state, nil)
 	}
-	h := &Home{scope: context.Background(), state: state, host: host, runtime: runtime, route: Route{Page: PageLibrary}}
+	h := &Home{scope: context.Background(), state: state, host: host, runtime: runtime, route: Route{Page: PageLibrary}, navScroll: ui.NewScrollState()}
+	h.navigation = ui.NewSignal(navigationView{route: h.route})
+	h.connection = ui.NewSignal(connectionView{})
+	h.discoveryBusy = ui.NewSignal(false)
+	h.playlistView = ui.NewSignalFunc([]pluginapi.Playlist(nil), func(a, b []pluginapi.Playlist) bool { return reflect.DeepEqual(a, b) })
+	h.accountOpen = ui.NewSignal(false)
+	h.nameOpen, h.deleteOpen = ui.NewSignal(false), ui.NewSignal(false)
+	h.connectionOpen = ui.NewSignal(false)
+	h.connectionBusy = ui.NewSignal(false)
+	h.connectionError = ui.NewSignal("")
+	h.nowPlayingViewOpen = ui.NewSignal(false)
+	h.publishConnection()
+	h.resetPageLayout()
 	h.folders = newFolderViewState(h)
 	if state != nil {
 		cfg := toConnectionConfig(state.Config())
@@ -114,8 +176,9 @@ func (h *Home) ResetNavigation(route Route) {
 		route.Page = PageLibrary
 	}
 	h.history, h.forward = nil, nil
-	h.openRoute(route)
 	h.resetPageLayout()
+	h.openRoute(route)
+	h.publishConnection()
 }
 
 func (h *Home) SearchText() *string {
@@ -142,10 +205,18 @@ func (h *Home) Open(route Route) {
 
 func (h *Home) openRoute(route Route) {
 	h.route = route
-	if route.Page == PageSearch && h.state != nil {
-		if err := h.state.Catalog().Search(route.Query); err != nil {
-			h.state.SetError(err)
-		}
+	if h.laidOutRoute != route {
+		h.resetPageLayout()
+	}
+	h.publishNavigation()
+}
+
+func (h *Home) trimListArtwork() {
+	if h == nil || h.host == nil {
+		return
+	}
+	if trimmer, ok := h.host.(pluginapi.ArtworkTrimmer); ok {
+		trimmer.TrimArtwork()
 	}
 }
 
@@ -173,61 +244,67 @@ func (h *Home) Forward() {
 
 func (h *Home) navigate(route Route) {
 	h.Open(route)
-	h.nowPlaying = false
+	h.setNowPlaying(false)
 	h.host.Invalidate()
 }
 
-func (h *Home) Content(c *ui.Context) {
+func (h *Home) Content() {
 	if h == nil || h.host == nil || h.state == nil {
 		return
 	}
-	if h.laidOutRoute != h.route {
-		h.resetPageLayout()
+	type pageScene struct {
+		route Route
+		connectionView
 	}
-	if h.state.Connecting() {
-		h.connectionLoading(c)
-		h.dialogs(c)
+	ui.DynamicOn(func() pageScene {
+		return pageScene{h.navigation.Get().route, h.connection.Get()}
+	}, func(scene pageScene) { h.renderPage(scene.route, scene.connectionView) })
+	h.dialogs()
+}
+
+func (h *Home) renderPage(route Route, connection connectionView) {
+	if connection.connecting {
+		h.connectionLoading()
 		return
 	}
 	h.syncSorts()
-	if !h.state.Connected() {
-		h.connectionPage(c)
+	if !connection.connected {
+		h.connectionPage()
 		return
 	}
-	switch h.route.Page {
+	switch route.Page {
 	case PageSearch, PageSearchAlbums, PageSearchArtists, PageAlbums, PageArtists, PageArtistAlbums:
-		h.cardsPage(c)
+		h.cardsPage()
 	case PageRoam:
-		h.roamPage(c)
+		h.roamPage()
 	case PageFolders:
-		h.folderPage(c)
+		h.folderPage()
 	case PageGenres:
-		h.genrePage(c)
+		h.genrePage()
 	case PageDiscover:
-		h.discoverPage(c)
+		h.discoverPage()
 	default:
-		h.listPage(c)
+		h.listPage()
 	}
-	h.dialogs(c)
 }
 
 // connectionLoading keeps the selected page's layout while the session connects.
-func (h *Home) connectionLoading(c *ui.Context) {
+func (h *Home) connectionLoading() {
 	switch h.route.Page {
 	case PageSearch:
-		h.platformSearchSkeleton(c)
+		h.platformSearchSkeleton()
 	case PageSearchAlbums, PageSearchArtists, PageAlbums, PageArtists, PageArtistAlbums, PageGenres:
-		h.platformCardsSkeleton(c, h.cardSkeletonView())
+		h.platformCardsSkeleton(h.cardSkeletonView())
 	case PageFolders:
 		if h.route.Query == "" {
-			h.folderRootsSkeleton(c)
+			h.folderRootsSkeleton()
 		} else {
-			h.folderContentSkeleton(c)
+			h.folderContentSkeleton()
 		}
 	case PageRoam:
-		h.roamSkeleton(c)
+		h.roamSkeleton()
 	case PageDiscover:
-		h.platformCardsSkeleton(c, CardView{})
+		h.platformCardsSkeleton(CardView{})
 	default:
 		var l *List
 		id := h.route.ID
@@ -240,13 +317,13 @@ func (h *Home) connectionLoading(c *ui.Context) {
 		if l == nil {
 			l = h.routeListSkeleton()
 		}
-		h.platformTrackSkeleton(c, TrackView{
+		h.platformTrackSkeleton(TrackView{
 			ShowAlbum: l.Spec.Kind != ListAlbum && l.Spec.Kind != ListArtist,
-			HeaderSkeleton: func(c *ui.Context) {
+			HeaderSkeleton: func() {
 				if l.Spec.Kind == ListArtist {
-					h.artistListHeaderSkeleton(c, l)
+					h.artistListHeaderSkeleton(l)
 				} else {
-					h.listHeaderSkeleton(c, l)
+					h.listHeaderSkeleton(l)
 				}
 			},
 		})
@@ -280,6 +357,7 @@ func (h *Home) RequestFavorite(tr pluginapi.Track, liked bool) {
 	go func() {
 		err := h.state.SetFavorite(ctx, &tr, liked)
 		h.postCurrent(gen, func() {
+			h.favoriteChanged()
 			if err != nil {
 				h.host.Toast("操作失败，请稍后再试")
 				h.host.Invalidate()
@@ -289,4 +367,20 @@ func (h *Home) RequestFavorite(tr pluginapi.Track, liked bool) {
 			h.host.Invalidate()
 		})
 	}()
+}
+
+func (h *Home) edgeSignal() *ui.Signal[uint64] {
+	if h.edgeRevision == nil {
+		h.edgeRevision = ui.NewSignal(uint64(0))
+	}
+	return h.edgeRevision
+}
+
+func (h *Home) setEdges(top, bottom bool) {
+	if h.underTop == top && h.underBottom == bottom {
+		return
+	}
+	h.underTop, h.underBottom = top, bottom
+	revision := h.edgeSignal()
+	revision.Set(revision.Peek() + 1)
 }

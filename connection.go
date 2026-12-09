@@ -4,7 +4,9 @@ import (
 	"context"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/waygu-music-plugin/sdk/desktop"
 
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 )
@@ -12,7 +14,7 @@ import (
 func (h *Home) disconnect() {
 	h.connectionGen++
 	gen, ctx := h.connectionGen, h.scope
-	h.connectionOpen, h.connectionBusy, h.connectionError = false, false, ""
+	h.resetConnectionDialog()
 	if h.runtime != nil {
 		go func() {
 			err := h.runtime.Disconnect(context.Background())
@@ -21,8 +23,9 @@ func (h *Home) disconnect() {
 					return
 				}
 				if err != nil {
-					h.connectionError = err.Error()
+					h.connectionError.Set(err.Error())
 				}
+				h.publishConnection()
 				h.ResetNavigation(Route{Page: PageLibrary})
 				h.host.Invalidate()
 			})
@@ -61,7 +64,7 @@ func (h *Home) openConnection() {
 	if h == nil || h.state == nil || h.runtime == nil {
 		return
 	}
-	if h.connectionBusy && h.runtime != nil {
+	if h.connectionBusy.Get() && h.runtime != nil {
 		_ = h.runtime.Cancel(context.Background())
 	}
 	cfg := h.runtime.Config()
@@ -73,12 +76,14 @@ func (h *Home) openConnection() {
 	}
 	h.formAddress, h.formUser, h.formCode = address, cfg.Username, cfg.AccessCode
 	h.formHTTPS, h.formPassword = https, ""
-	h.connectionError, h.connectionBusy, h.connectionOpen = "", false, true
+	h.connectionError.Set("")
+	h.connectionBusy.Set(false)
+	h.connectionOpen.Set(true)
 	h.host.OpenSettings()
 }
 
 func (h *Home) submitConnection() {
-	if h.connectionBusy {
+	if h.connectionBusy.Get() {
 		return
 	}
 	address := strings.TrimSpace(h.formAddress)
@@ -88,7 +93,11 @@ func (h *Home) submitConnection() {
 		if h.formMode != backend.ModeFNConnect {
 			what = "服务器地址"
 		}
-		h.connectionError = "请填写" + what + "和用户名"
+		h.connectionError.Set("请填写" + what + "和用户名")
+		return
+	}
+	if h.runtime == nil {
+		h.connectionError.Set("平台未初始化")
 		return
 	}
 	cfg := h.runtime.Config()
@@ -97,15 +106,11 @@ func (h *Home) submitConnection() {
 		cfg.PassHash = backend.HashPassword(h.formPassword)
 	}
 	if address == "" || user == "" || (h.formPassword == "" && cfg.PassHash == "") {
-		h.connectionError = "请填写完整的连接信息和密码"
+		h.connectionError.Set("请填写完整的连接信息和密码")
 		return
 	}
-	h.connectionBusy, h.connectionError = true, ""
-	if h.runtime == nil {
-		h.connectionBusy = false
-		h.connectionError = "平台未初始化"
-		return
-	}
+	h.connectionBusy.Set(true)
+	h.connectionError.Set("")
 	h.connectionGen++
 	gen, ctx := h.connectionGen, h.scope
 	go func() {
@@ -114,108 +119,121 @@ func (h *Home) submitConnection() {
 			if gen != h.connectionGen {
 				return
 			}
-			h.connectionBusy = false
+			h.connectionBusy.Set(false)
+			h.publishConnection()
 			if err != nil {
-				h.connectionError = err.Error()
+				h.connectionError.Set(err.Error())
 				return
 			}
-			h.connectionOpen, h.formPassword, h.formCode = false, "", ""
+			h.connectionOpen.Set(false)
+			h.formPassword, h.formCode = "", ""
 			h.host.Invalidate()
 		})
 	}()
 }
 
-func (h *Home) connectionDialog(c *ui.Context) {
-	if h == nil || !h.connectionOpen {
+func (h *Home) resetConnectionDialog() {
+	if h.connectionOpen == nil {
 		return
 	}
-	t := c.Theme()
-	ui.DialogBase(c.Key("fnmusic-connection-dialog"), &h.connectionOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(380).Padding(24).Radius(18).Gap(14).Background(t.Background).Border(1, t.Border).
-			Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, "连接飞牛音乐").FontSize(17).FontWeight(700)
-		sub := "输入 FN ID，在家里或外出都能连接；账号是 NAS 上飞牛音乐的账号"
+	h.connectionOpen.Set(false)
+	h.connectionBusy.Set(false)
+	h.connectionError.Set("")
+}
+
+func (h *Home) connectionDialog() {
+	ui.DialogBase(h.connectionOpen, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
+		panel.Key("fnmusic-connection-dialog").Style(
+			s.Width(380), s.Padding(24), s.Radius(18), s.Gap(14),
+			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, .4)}),
+			ui.Animate(&ui.Transition{Animation: ui.Snappy}),
+			s.Enter(s.Scale(.94)), s.Exit(s.Scale(.96)),
+		)
+		mode, scheme := ui.NewSignal(0), ui.NewSignal(0)
 		if h.formMode != backend.ModeFNConnect {
-			sub = "填写飞牛音乐的地址（IP 或域名，可带端口）与 NAS 上飞牛音乐的账号"
+			mode.Set(1)
 		}
-		ui.Text(c, sub).FontSize(12.5).TextColor(t.TextMuted).LineHeight(1.4).Margin(-8, 0, 0, 0)
-		mode := 0
-		if h.formMode != backend.ModeFNConnect {
-			mode = 1
+		if h.formHTTPS {
+			scheme.Set(1)
 		}
-		if segmented(c.Key("fnmusic-dialog-mode"), &mode, "FN ID", "地址") {
-			if mode == 0 {
-				h.formMode = backend.ModeFNConnect
-			} else {
+		address, user := ui.NewSignal(h.formAddress), ui.NewSignal(h.formUser)
+		password, code := ui.NewSignal(h.formPassword), ui.NewSignal(h.formCode)
+		submit := func() {
+			h.formAddress, h.formUser = address.Get(), user.Get()
+			h.formPassword, h.formCode = password.Get(), code.Get()
+			h.submitConnection()
+		}
+		ui.Text("连接飞牛音乐").Style(s.FontSize(17), s.FontWeight(700))
+		ui.Text(func() string {
+			if mode.Get() == 0 {
+				return "输入 FN ID，在家里或外出都能连接；账号是 NAS 上飞牛音乐的账号"
+			}
+			return "填写飞牛音乐的地址（IP 或域名，可带端口）与 NAS 上飞牛音乐的账号"
+		}).Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.4), s.Margin(-8, 0, 0, 0))
+		desktop.Segmented(mode, "FN ID", "地址").OnChange(func() {
+			h.formMode = backend.ModeFNConnect
+			if mode.Get() != 0 {
 				h.formMode = backend.ModeAddress
 			}
-			h.formAddress, h.connectionError = "", ""
-		}
-		field := func(key, label, hint string, value *string, secret bool) {
-			ui.Column(c.Key("fnmusic-dialog-" + key)).Gap(5).Children(func() {
-				ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(t.TextMuted)
-				in := ui.TextInput(c.Key("fnmusic-dialog-"+key+"-input"), value).Placeholder(hint).Label(label).FontSize(14)
-				if secret {
-					in.Password()
-				}
+			address.Set("")
+			h.connectionError.Set("")
+		})
+		field := func(key, label, hint string, value *ui.Signal[string], secret bool) {
+			ui.Column().Key("fnmusic-dialog-" + key).Style(s.Gap(5)).Children(func() {
+				ui.Text(label).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
+				input := ui.TextInput(value).Placeholder(hint).Password(secret).OnSubmit(submit)
+				input.Element.Label(label).Key("fnmusic-dialog-" + key + "-input").Style(s.FontSize(14))
 				if key == "address" {
-					in.AutoFocus()
-				}
-				if in.Submitted() {
-					h.submitConnection()
+					input.AutoFocus()
 				}
 			})
 		}
-		if h.formMode != backend.ModeFNConnect {
-			ui.Column(c.Key("fnmusic-dialog-protocol")).Gap(5).Children(func() {
-				ui.Text(c, "协议").FontSize(12).FontWeight(600).TextColor(t.TextMuted)
-				choice := 0
-				if h.formHTTPS {
-					choice = 1
-				}
-				if segmented(c.Key("fnmusic-dialog-scheme"), &choice, "HTTP", "HTTPS") {
-					h.formHTTPS, h.connectionError = choice == 1, ""
-				}
+		ui.Show(func() bool { return mode.Get() != 0 }, func() {
+			ui.Column().Key("fnmusic-dialog-protocol").Style(s.Gap(5)).Children(func() {
+				ui.Text("协议").Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
+				desktop.Segmented(scheme, "HTTP", "HTTPS").OnChange(func() {
+					h.formHTTPS = scheme.Get() == 1
+					h.connectionError.Set("")
+				})
 			})
-			field("address", "服务器地址", "例如 192.168.1.10:5666 或 nas.example.com", &h.formAddress, false)
-		} else {
-			field("address", "FN ID", "例如 mynas01", &h.formAddress, false)
-		}
-		field("user", "用户名", "飞牛音乐账号", &h.formUser, false)
-		field("password", "密码", "连接时填写密码", &h.formPassword, true)
-		field("code", "访问码（可选）", "NAS 开启访问码时填写", &h.formCode, true)
-		if h.connectionError != "" {
-			ui.Text(c, h.connectionError).FontSize(12.5).TextColor(t.Accent)
-		}
-		ui.Row(c).Gap(10).Justify(ui.End).Margin(4, 0, 0, 0).Children(func() {
-			if actionPill(c, "fnmusic-dialog-cancel", nil, "取消", false).Disabled(h.connectionBusy).Clicked() {
-				h.connectionOpen = false
-			}
-			label := "连接"
-			if h.connectionBusy {
-				label = "正在连接…"
-			}
-			ok := actionPill(c, "fnmusic-dialog-submit", iconServer, label, true).Disabled(h.connectionBusy)
-			if ok.Clicked() {
-				h.submitConnection()
-			}
+			field("address", "服务器地址", "例如 192.168.1.10:5666 或 nas.example.com", address, false)
+		}, func() {
+			field("address", "FN ID", "例如 mynas01", address, false)
+		})
+		field("user", "用户名", "飞牛音乐账号", user, false)
+		field("password", "密码", "连接时填写密码", password, true)
+		field("code", "访问码（可选）", "NAS 开启访问码时填写", code, true)
+		ui.Show(func() bool { return h.connectionError.Get() != "" }, func() {
+			ui.Text(h.connectionError).Style(s.FontSize(12.5), s.TextColor(s.Palette.Accent))
+		})
+		ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(4, 0, 0, 0)).Children(func() {
+			actionPill("fnmusic-dialog-cancel", nil, "取消", false).
+				AccessDisabled(h.connectionBusy).OnClick(func() { h.connectionOpen.Set(false) })
+			ui.DynamicOn(h.connectionBusy.Get, func(busy bool) {
+				label := "连接"
+				if busy {
+					label = "正在连接…"
+				}
+				actionPill("fnmusic-dialog-submit", iconServer, label, true).
+					AccessDisabled(h.connectionBusy).OnClick(submit)
+			})
 		})
 	})
 }
 
-func (h *Home) connectionPage(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Center().Gap(10).Children(func() {
-		ui.Text(c, "连接飞牛音乐").FontSize(20).FontWeight(700)
-		ui.Text(c, "播放飞牛 NAS 上的音乐库、歌单和喜欢的歌曲").FontSize(13).TextColor(t.TextMuted)
-		ui.Text(c, "支持 FN ID 与局域网地址；MP3、FLAC 直接播放，其他格式由 NAS 转码").FontSize(12).TextColor(t.TextMuted)
+func (h *Home) connectionPage() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+		ui.Text("连接飞牛音乐").Style(s.FontSize(20), s.FontWeight(700))
+		ui.Text("播放飞牛 NAS 上的音乐库、歌单和喜欢的歌曲").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Text("支持 FN ID 与局域网地址；MP3、FLAC 直接播放，其他格式由 NAS 转码").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+
 		if err := h.state.Error(); err != nil {
-			ui.Text(c, err.Error()).FontSize(12.5).TextColor(t.Accent)
+			ui.Text(err.Error()).Style(s.FontSize(12.5), s.TextColor(s.Palette.Accent))
 		}
-		if actionPill(c, "open-fnmusic-settings", iconServer, "打开设置并连接", true).Clicked() {
+		actionPill("open-fnmusic-settings", iconServer, "打开设置并连接", true).OnClick(func() {
 			h.host.OpenSettings()
-		}
+		})
 	})
 }

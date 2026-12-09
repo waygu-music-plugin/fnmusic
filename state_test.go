@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/waygu-music-plugin/sdk/pluginapi"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
 // Attaching and detaching a session clears account state instead of leaking it to the next login.

@@ -1,24 +1,29 @@
 package fnmusic
 
 import (
+	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 	"os"
 	"strings"
-	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
 func (h *Home) RequestNewPlaylist(tracks []pluginapi.Track) {
-	h.nameOpen, h.name, h.rename, h.delete, h.deleteOpen, h.addTracks, h.addList = true, "", nil, nil, false, append([]pluginapi.Track(nil), tracks...), nil
+	h.name, h.rename, h.delete, h.addTracks, h.addList = "", nil, nil, append([]pluginapi.Track(nil), tracks...), nil
+	h.deleteOpen.Set(false)
+	h.nameOpen.Set(true)
 }
 
 func (h *Home) RequestRename(pl pluginapi.Playlist) {
-	h.nameOpen, h.name, h.rename, h.delete, h.deleteOpen = true, pl.Name, &pl, nil, false
+	h.name, h.rename, h.delete = pl.Name, &pl, nil
+	h.deleteOpen.Set(false)
+	h.nameOpen.Set(true)
 }
 
-func (h *Home) RequestDelete(pl pluginapi.Playlist) { h.delete, h.deleteOpen = &pl, true }
+func (h *Home) RequestDelete(pl pluginapi.Playlist) { h.delete = &pl; h.deleteOpen.Set(true) }
 
 func (h *Home) RequestChangeCover(pl pluginapi.Playlist) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "选择歌单封面", Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{"png", "jpg", "jpeg", "webp", "gif"}}}})
@@ -38,6 +43,7 @@ func (h *Home) RequestChangeCover(pl pluginapi.Playlist) {
 	go func() {
 		_, err := h.state.ChangePlaylistCover(ctx, pl, data)
 		h.postCurrent(gen, func() {
+			h.publishPlaylists()
 			if err != nil {
 				h.host.Toast(err.Error())
 				return
@@ -46,6 +52,7 @@ func (h *Home) RequestChangeCover(pl pluginapi.Playlist) {
 				h.state.Catalog().Refresh(pl.ID)
 			}
 			h.host.Toast("已更换封面")
+
 			h.host.Invalidate()
 		})
 	}()
@@ -59,6 +66,7 @@ func (h *Home) RequestAddTracks(pl pluginapi.Playlist, tracks []pluginapi.Track)
 	go func() {
 		err := h.state.AddToPlaylist(ctx, pl, tracks)
 		h.postCurrent(gen, func() {
+			h.publishPlaylists()
 			if err != nil {
 				h.host.Toast("添加失败，请稍后再试")
 			} else {
@@ -77,6 +85,7 @@ func (h *Home) RequestRemoveTrack(pl pluginapi.Playlist, tr pluginapi.Track) {
 	go func() {
 		err := h.state.RemoveFromPlaylist(ctx, pl, tr)
 		h.postCurrent(gen, func() {
+			h.publishPlaylists()
 			if err != nil {
 				h.host.Toast("移除失败，请稍后再试")
 			} else {
@@ -94,11 +103,13 @@ func (h *Home) submitName() {
 	}
 	if h.rename != nil {
 		pl := *h.rename
-		h.nameOpen, h.rename = false, nil
+		h.rename = nil
+		h.nameOpen.Set(false)
 		gen, ctx := h.state.Generation(), h.scope
 		go func() {
 			err := h.state.RenamePlaylist(ctx, pl, name)
 			h.postCurrent(gen, func() {
+				h.publishPlaylists()
 				if err != nil {
 					h.host.Toast("重命名失败，请稍后再试")
 				}
@@ -107,11 +118,12 @@ func (h *Home) submitName() {
 		return
 	}
 	tracks, list := append([]pluginapi.Track(nil), h.addTracks...), h.addList
-	h.nameOpen = false
+	h.nameOpen.Set(false)
 	gen, ctx := h.state.Generation(), h.scope
 	go func() {
 		pl, err := h.state.CreatePlaylist(ctx, name)
 		h.postCurrent(gen, func() {
+			h.publishPlaylists()
 			if err != nil {
 				h.host.Toast("创建歌单失败，请稍后再试")
 				return
@@ -131,11 +143,13 @@ func (h *Home) confirmDelete() {
 		return
 	}
 	pl := *h.delete
-	h.delete, h.deleteOpen = nil, false
+	h.delete = nil
+	h.deleteOpen.Set(false)
 	gen, ctx := h.state.Generation(), h.scope
 	go func() {
 		err := h.state.DeletePlaylist(ctx, pl)
 		h.postCurrent(gen, func() {
+			h.publishPlaylists()
 			if err != nil {
 				h.host.Toast("删除歌单失败，请稍后再试")
 			} else {
@@ -149,45 +163,39 @@ func (h *Home) confirmDelete() {
 	}()
 }
 
-func (h *Home) dialogs(c *ui.Context) {
-	t := c.Theme()
-	if h.nameOpen {
-		ui.DialogBase(c.Key("fnmusic-playlist-name"), &h.nameOpen, func(backdrop, panel ui.Element) {
-			backdrop.Background(ui.RGBA(0, 0, 0, .35))
-			panel.Width(360).Padding(24).Radius(18).Gap(14).Background(t.Background).Border(1, t.Border)
-			ui.Text(c, map[bool]string{true: "重命名歌单", false: "新建歌单"}[h.rename != nil]).FontSize(17).FontWeight(700)
-			in := ui.TextInput(c.Key("fnmusic-playlist-name-input"), &h.name).Placeholder("歌单名称").Label("歌单名称").FontSize(14).AutoFocus()
-			if in.Submitted() {
-				h.submitName()
-			}
-			ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("fnmusic-playlist-name-cancel"), "取消").Clicked() {
-					h.nameOpen = false
-				}
-				ok := ui.PrimaryButton(c.Key("fnmusic-playlist-name-ok"), "确定")
-				if strings.TrimSpace(h.name) == "" {
-					ok.Disabled(true)
-				}
-				if ok.Clicked() {
-					h.submitName()
-				}
-			})
-		})
+func (h *Home) dialogs() {
+	frame := func(backdrop, panel ui.Element, key string, gap float32) {
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, .35)))
+		panel.Key(key).Style(s.Width(360), s.Padding(24), s.Radius(18), s.Gap(gap),
+			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	}
-	if h.delete != nil && h.deleteOpen {
-		ui.DialogBase(c.Key("fnmusic-playlist-delete"), &h.deleteOpen, func(backdrop, panel ui.Element) {
-			backdrop.Background(ui.RGBA(0, 0, 0, .35))
-			panel.Width(360).Padding(24).Radius(18).Gap(12).Background(t.Background).Border(1, t.Border)
-			ui.Text(c, "删除歌单").FontSize(17).FontWeight(700)
-			ui.Text(c, "确定删除歌单“"+h.delete.Name+"”吗？删除后无法恢复。").FontSize(13).TextColor(t.TextMuted)
-			ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("fnmusic-delete-cancel"), "取消").Clicked() {
-					h.delete, h.deleteOpen = nil, false
-				}
-				if ui.PrimaryButton(c.Key("fnmusic-delete-ok"), "删除").Clicked() {
-					h.confirmDelete()
-				}
-			})
+	ui.DialogBase(h.nameOpen, func(backdrop, panel ui.Element) {
+		frame(backdrop, panel, "fnmusic-playlist-name", 14)
+		title := "新建歌单"
+		if h.rename != nil {
+			title = "重命名歌单"
+		}
+		ui.Text(title).Style(s.FontSize(17), s.FontWeight(700))
+		name := ui.NewSignal(h.name)
+		submit := func() { h.name = name.Get(); h.submitName() }
+		input := ui.TextInput(name).Placeholder("歌单名称").OnSubmit(submit)
+		input.Element.Key("fnmusic-playlist-name-input").Label("歌单名称").Style(s.FontSize(14)).AutoFocus()
+		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
+			ui.Button("取消").Key("fnmusic-playlist-name-cancel").OnClick(func() { h.nameOpen.Set(false) })
+			ui.PrimaryButton("确定").Key("fnmusic-playlist-name-ok").
+				AccessDisabled(func() bool { return strings.TrimSpace(name.Get()) == "" }).OnClick(submit)
 		})
-	}
+	})
+	ui.DialogBase(h.deleteOpen, func(backdrop, panel ui.Element) {
+		if h.delete == nil {
+			return
+		}
+		frame(backdrop, panel, "fnmusic-playlist-delete", 12)
+		ui.Text("删除歌单").Style(s.FontSize(17), s.FontWeight(700))
+		ui.Text("确定删除歌单“"+h.delete.Name+"”吗？删除后无法恢复。").Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
+			ui.Button("取消").Key("fnmusic-delete-cancel").OnClick(func() { h.delete = nil; h.deleteOpen.Set(false) })
+			ui.PrimaryButton("删除").Key("fnmusic-delete-ok").OnClick(h.confirmDelete)
+		})
+	})
 }

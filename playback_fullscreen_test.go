@@ -122,28 +122,30 @@ func TestFullscreenRestoreReappearsNearPointer(t *testing.T) {
 	window := &testPlaybackWindow{}
 	fullscreen.bind(window, func() {})
 	window.complete(true)
-	tt := ui.NewTester(func(c *ui.Context) {
-		w, _ := c.Size()
-		fullscreen.button(c, w, true, true)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+
+		w := c.Size().Get().Width
+		fullscreen.button(func() float32 { return w }, func() bool { return true }, func() bool { return true })
 	}, 1200, 800)
 	rect, shown := tt.Find("恢复")
 	if !shown {
 		t.Fatal("fullscreen opened without the restore action")
 	}
 	x, y := rect.X+rect.W/2, rect.Y+rect.H/2
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(restoreIdleDelay)
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("恢复"); err == nil || !window.full {
 		t.Fatal("the idle button still took a click")
 	}
-	tt.Move(350, 350)
+	tt.MoveTo(ui.Point{X: 350, Y: 350})
 	if _, shown := tt.Find("恢复"); shown {
 		t.Fatal("distant pointer movement woke the restore action")
 	}
-	tt.Move(rect.X-20, y)
+	tt.MoveTo(ui.Point{X: rect.X - 20, Y: y})
 	tt.Advance(restoreIdleDelay / 2)
-	tt.Move(rect.X-15, y)
+	tt.MoveTo(ui.Point{X: rect.X - 15, Y: y})
 	tt.Advance(restoreIdleDelay * 3 / 4)
 	if err := tt.Click("恢复"); err != nil {
 		t.Fatal(err)

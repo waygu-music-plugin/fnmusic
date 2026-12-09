@@ -8,42 +8,48 @@ import (
 )
 
 func (h *Home) playlistMenu(m *ui.Menu, pl pluginapi.Playlist) {
-	if m.Item("重命名…").Chosen() {
+	m.Item("重命名…").OnClick(func() {
 		h.RequestRename(pl)
-	}
-	if m.Item("更换封面…").Chosen() {
+	})
+	m.Item("更换封面…").OnClick(func() {
 		h.RequestChangeCover(pl)
-	}
+	})
 	m.Separator()
-	if m.Item("删除歌单…").Chosen() {
+	m.Item("删除歌单…").OnClick(func() {
 		h.RequestDelete(pl)
-	}
+	})
 }
 
 func (h *Home) trackMenu(m *ui.Menu, tr *pluginapi.Track, pid int64) {
 	if tr == nil {
 		return
 	}
-	if m.Item("复制歌名").Chosen() {
+	m.Item("复制歌名").OnClick(func() {
 		h.host.CopyText(tr.Name)
-	}
-	if m.Item("复制歌名和歌手").Chosen() {
+	})
+	m.Item("复制歌名和歌手").OnClick(func() {
 		h.host.CopyText(tr.Name + " - " + tr.ArtistNames())
-	}
+	})
 	if h.state == nil || !h.state.Connected() {
 		return
 	}
-	if h.state.FolderViewEnabled() && tr.Ref != "" && m.Item("在文件夹中查看").Chosen() {
-		h.locateTrack(tr)
+
+	if h.state.FolderViewEnabled() && tr.Ref != "" {
+		m.Item("在文件夹中查看").OnClick(func() {
+			h.locateTrack(tr)
+		})
 	}
 	m.Separator()
 	m.Submenu("添加到歌单", func(sub *ui.Menu) {
-		if sub.Item("新建歌单…").Chosen() {
+		sub.Item("新建歌单…").OnClick(func() {
 			h.RequestNewPlaylist([]pluginapi.Track{*tr})
-		}
+		})
 		for _, pl := range h.state.personalPlaylists() {
-			if pl.ID != pid && sub.Item(pl.Name).Chosen() {
-				h.RequestAddTracks(pl, []pluginapi.Track{*tr})
+
+			if pl.ID != pid {
+				sub.Item(pl.Name).OnClick(func() {
+					h.RequestAddTracks(pl, []pluginapi.Track{*tr})
+				})
 			}
 		}
 	})
@@ -51,7 +57,7 @@ func (h *Home) trackMenu(m *ui.Menu, tr *pluginapi.Track, pid int64) {
 		pid = h.route.ID
 	}
 	if pid == backend.RecentID && h.route.Page == PagePlaylist {
-		if m.Item("从最近播放中移除").Chosen() {
+		m.Item("从最近播放中移除").OnClick(func() {
 			gen, ctx := h.state.Generation(), h.scope
 			go func() {
 				err := h.state.RemoveFromHistory(ctx, *tr)
@@ -64,12 +70,12 @@ func (h *Home) trackMenu(m *ui.Menu, tr *pluginapi.Track, pid int64) {
 					h.host.Invalidate()
 				})
 			}()
-		}
+		})
 	}
 	if pl, ok := h.state.Playlist(pid); ok && playlistGroup(pl.Ref) == personalPlaylist && h.route.Page == PagePlaylist && h.route.ID == pid {
-		if m.Item("从歌单中移除").Chosen() {
+		m.Item("从歌单中移除").OnClick(func() {
 			h.RequestRemoveTrack(pl, *tr)
-		}
+		})
 	}
 }
 
@@ -83,25 +89,26 @@ func (h *Home) listMenu(m *ui.Menu, l *List) {
 	}
 	if l.Spec.Kind == ListAlbum || l.Spec.Kind == ListArtist || l.Spec.Kind == ListGenre {
 		m.Submenu("全部添加到歌单", func(sub *ui.Menu) {
-			if sub.Item("新建歌单…").Chosen() {
+			sub.Item("新建歌单…").OnClick(func() {
 				h.RequestNewPlaylistFrom(l)
-			}
+			})
 			for _, pl := range h.state.personalPlaylists() {
-				if sub.Item(pl.Name).Chosen() {
+				sub.Item(pl.Name).OnClick(func() {
 					h.RequestAddList(pl, l)
-				}
+				})
 			}
 		})
 		m.Separator()
 	}
-	if m.Item("刷新").Chosen() {
+	m.Item("刷新").OnClick(func() {
 		l.Refresh()
 		h.host.Invalidate()
-	}
+	})
 }
 
 func (h *Home) RequestNewPlaylistFrom(l *List) {
-	h.nameOpen, h.name, h.rename, h.delete, h.deleteOpen, h.addTracks, h.addList = true, "", nil, nil, false, nil, l
+	h.RequestNewPlaylist(nil)
+	h.addList = l
 }
 
 func (h *Home) RequestAddList(pl pluginapi.Playlist, l *List) {

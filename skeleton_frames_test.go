@@ -45,8 +45,8 @@ func TestFnmusicSkeletonFrames(t *testing.T) {
 			adapter := NewAdapter(h, settings)
 			home := adapter.Home()
 			home.ResetNavigation(s.route)
-			view := func(c *ui.Context) {
-				home.Content(c)
+			view := func() {
+				home.Content()
 			}
 			tt := ui.NewTester(view, 1200, 800)
 			tt.SetDark(dark)

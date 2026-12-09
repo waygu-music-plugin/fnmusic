@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/waygu-music-plugin/sdk/pluginapi"
@@ -24,13 +25,14 @@ func TestFnmusicAlbumPlaceholderFrame(t *testing.T) {
 		{ID: 1, Name: "无封面专辑"},
 		{ID: 2, Name: "另一张无封面专辑"},
 	}, 2)
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		t := *c.Theme()
 		h.pal = paletteFor(&t)
-		h.renderCards(c, p, CardView{
+		h.renderCards(p, CardView{
 			Title: "专辑",
-			Header: func(c *ui.Context) {
-				ui.Text(c, "专辑").FontSize(30).FontWeight(700).Margin(0, 0, 18, 0)
+			Header: func() {
+				ui.Text("专辑").Style(s.FontSize(30), s.FontWeight(700), s.Margin(0, 0, 18, 0))
 			},
 			Placeholder: iconNote,
 		})

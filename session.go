@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/waygu-music-plugin/sdk/pluginapi"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
 // connect signs in and publishes the client for the current attempt.
@@ -104,7 +104,7 @@ func (s *State) SetFavorite(ctx context.Context, tr *pluginapi.Track, liked bool
 		s.mu.Unlock()
 		return nil
 	}
-	old := s.liked[tr.ID]
+	old, known := s.liked[tr.ID]
 	s.setLikedLocked(tr.ID, liked)
 	s.likeBusy[tr.ID] = true
 	s.mu.Unlock()
@@ -119,7 +119,11 @@ func (s *State) SetFavorite(ctx context.Context, tr *pluginapi.Track, liked bool
 	// Resolve the pending state on that client even if the view has left.
 	delete(s.likeBusy, tr.ID)
 	if err != nil {
-		s.setLikedLocked(tr.ID, old)
+		if known {
+			s.setLikedLocked(tr.ID, old)
+		} else {
+			delete(s.liked, tr.ID)
+		}
 	}
 	if gen != s.connectGen {
 		return context.Canceled

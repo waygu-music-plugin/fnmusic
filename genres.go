@@ -10,18 +10,18 @@ import (
 	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
-func (h *Home) genrePage(c *ui.Context) {
+func (h *Home) genrePage() {
 	catalog := h.state.Catalog()
 	cards := catalog.GenresList()
 	if cards == nil {
-		h.listPage(c)
+		h.listPage()
 		return
 	}
 	control := h.genreSort()
-	h.renderCards(c, cards, CardView{
+	h.renderCards(cards, CardView{
 		Title: "风格", Count: cards.Total(),
-		Header:         func(c *ui.Context) { h.cardsHeaderWithSort(c, "风格", cards.Total(), control) },
-		HeaderSkeleton: func(c *ui.Context) { h.cardsHeaderSkeleton(c, true) },
+		Header:         func() { h.cardsHeaderWithSort("风格", cards.Total(), control) },
+		HeaderSkeleton: func() { h.cardsHeaderSkeleton(true) },
 		Meta:           true,
 		OnOpen:         func(id int64) { h.openCardFrom(cards, id) },
 		OnPlay:         func(id int64) { h.playCardFrom(cards, id) },

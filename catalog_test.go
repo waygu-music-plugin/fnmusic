@@ -3,9 +3,9 @@ package fnmusic
 import (
 	"testing"
 
+	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 	"github.com/waygu-music-plugin/sdk/pluginapi"
 	"github.com/waygu-music-plugin/sdk/pluginapi/paging"
-	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 )
 
 // NewList maps platform list specs to stable IDs and keeps loading state outside the view.

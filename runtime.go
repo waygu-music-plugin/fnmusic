@@ -215,7 +215,7 @@ func (a *Adapter) connectOnActivation(event appplatform.Activation) {
 				_, _ = a.state.LoadPlaylists(event.Context)
 				a.home.host.Post(func() {
 					if event.Context.Err() == nil {
-						a.home.host.Invalidate()
+						a.home.publishPlaylists()
 					}
 				})
 			}()
@@ -224,20 +224,19 @@ func (a *Adapter) connectOnActivation(event appplatform.Activation) {
 	}
 	cfg := rt.Config()
 	go func() {
-		if !event.ColdStart {
-			_ = rt.Connect(event.Context, cfg)
-			return
+		connect := func(ctx context.Context) error { return rt.Connect(ctx, cfg) }
+		var err error
+		if event.ColdStart {
+			err = appplatform.Retry(event.Context, []time.Duration{0, 1500 * time.Millisecond, 3 * time.Second}, connect)
+		} else {
+			err = connect(event.Context)
 		}
-		err := appplatform.Retry(event.Context, []time.Duration{0, 1500 * time.Millisecond, 3 * time.Second}, func(ctx context.Context) error {
-			return rt.Connect(ctx, cfg)
+		a.home.postResult(event.Context, func() {
+			a.home.publishConnection()
+			if event.ColdStart && err != nil && !errors.Is(err, context.Canceled) {
+				a.home.host.Toast(err.Error())
+			}
 		})
-		if err != nil && !errors.Is(err, context.Canceled) {
-			a.home.host.Post(func() {
-				if event.Context.Err() == nil {
-					a.home.host.Toast(err.Error())
-				}
-			})
-		}
 	}()
 }
 

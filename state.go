@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/waygu-music-plugin/sdk/pluginapi"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
 // Feiniu application adapter.
@@ -517,10 +517,15 @@ func (s *State) Liked(id int64) bool {
 
 // LikedTrack reports the optimistic liked state for a provider track.
 func (s *State) LikedTrack(tr *pluginapi.Track) bool {
-	if tr == nil {
+	if s == nil || tr == nil {
 		return false
 	}
-	return s.Liked(tr.ID)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if liked, ok := s.liked[tr.ID]; ok {
+		return liked
+	}
+	return tr.Fav
 }
 
 // SetLiked updates the optimistic liked state.
@@ -534,11 +539,8 @@ func (s *State) SetLiked(id int64, liked bool) {
 }
 
 func (s *State) setLikedLocked(id int64, liked bool) {
-	if liked {
-		s.liked[id] = true
-	} else {
-		delete(s.liked, id)
-	}
+	// A false entry overrides an older favorite flag on a queued track.
+	s.liked[id] = liked
 }
 
 // LikeBusy reports whether a like operation is in flight for id.

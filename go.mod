@@ -3,10 +3,10 @@ module github.com/waygu-music-plugin/fnmusic
 go 1.27.3
 
 require (
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v1.0.0-beta.8
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
-	github.com/waygu-music-plugin/sdk v0.1.4
+	github.com/waygu-music-plugin/sdk v0.1.5
 	golang.org/x/image v0.46.0
 )
 

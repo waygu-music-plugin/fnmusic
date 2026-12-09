@@ -3,8 +3,8 @@ package fnmusic
 import (
 	"testing"
 
-	"github.com/waygu-music-plugin/sdk/pluginapi"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
 // Card routes retain the provider ref so opening an album or artist cannot fall back to an invalid list ID.

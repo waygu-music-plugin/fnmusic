@@ -14,8 +14,7 @@ import (
 	"hash/fnv"
 	"image"
 	_ "image/gif"
-	_ "image/jpeg"
-	"image/png"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,10 +24,10 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
 	"github.com/waygu-music-plugin/sdk/pluginapi"
 	"github.com/waygu-music-plugin/sdk/pluginapi/network"
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
 // Feiniu protocol client.
@@ -613,17 +612,22 @@ func (c *Client) mediaHeader(q url.Values) http.Header {
 
 const coverCompressedSize = 240
 
-// Cover returns a cover in one of two forms. Requests at or below
-// coverCompressedSize use the bounded small-cover form; larger requests keep
-// the original bytes returned by the service so hero covers and backdrops do
-// not get enlarged from a 240px bitmap.
+// CardCoverSize is the longest side of a cover on a library card.
+const CardCoverSize = 240
+
+// Cover bounds the two thumbnail sizes. Larger requests for detail and
+// playback views keep the original bytes returned by the service.
 func (c *Client) Cover(id string, size int) ([]byte, error) {
-	compressed := size <= coverCompressedSize
+	thumbSize := 0
+	switch {
+	case size <= coverCompressedSize:
+		thumbSize = coverCompressedSize
+	case size <= CardCoverSize:
+		thumbSize = CardCoverSize
+	}
 	q := url.Values{"coverId": {id}}
-	if compressed {
-		// The service may ignore this hint and return its original image; the
-		// client-side cap below keeps the small-cover form bounded regardless.
-		q.Set("size", strconv.Itoa(coverCompressedSize))
+	if thumbSize > 0 {
+		q.Set("size", strconv.Itoa(thumbSize))
 	}
 	for retry := false; ; retry = true {
 		token, err := c.session()
@@ -659,18 +663,14 @@ func (c *Client) Cover(id string, size int) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if compressed {
-			return capCover(b, coverCompressedSize)
+		if thumbSize > 0 {
+			return capCover(b, thumbSize)
 		}
 		return b, nil
 	}
 }
 
-// capCover keeps Feiniu's cover payloads bounded at the size used by the
-// small-cover form. The service may return its original image even when a
-// smaller size was requested, so normalize it at the platform adapter
-// boundary before the shared artwork code sees it. Large-cover requests do
-// not call this function and retain the service's original bytes.
+// capCover resizes the response if the service ignored the size hint.
 func capCover(data []byte, maxSize int) ([]byte, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -696,7 +696,7 @@ func capCover(data []byte, maxSize int) ([]byte, error) {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
 	var out bytes.Buffer
-	if err := png.Encode(&out, dst); err != nil {
+	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: 82}); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

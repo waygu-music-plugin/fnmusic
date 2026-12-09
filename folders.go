@@ -17,22 +17,28 @@ import (
 type folderViewState struct {
 	home *Home
 
-	generation uint64
-	roots      []backend.SharedLibrary
-	rootNames  map[string]string
-	rootsBusy  bool
-	rootsErr   error
-	pages      map[string]backend.FolderPage
-	loading    map[string]bool
-	errs       map[string]error
-	lists      map[string]*ui.ListState
-	sort       string
-	locatePath string
-	locateGUID string
+	generation    uint64
+	sortRevision  uint64
+	view          *ui.Signal[uint64]
+	locateRequest *ui.Signal[uint64]
+	roots         []backend.SharedLibrary
+	rootNames     map[string]string
+	rootsBusy     bool
+	rootsErr      error
+	pages         map[string]backend.FolderPage
+	loading       map[string]bool
+	errs          map[string]error
+	lists         map[string]*ui.ScrollState
+	sort          string
+	locatePath    string
+	locateGUID    string
 }
 
 func newFolderViewState(h *Home) *folderViewState {
-	f := &folderViewState{home: h, sort: backend.SortFolderTitleAsc}
+	f := &folderViewState{
+		home: h, sort: backend.SortFolderTitleAsc,
+		view: ui.NewSignal(uint64(0)), locateRequest: ui.NewSignal(uint64(0)),
+	}
 	f.reset(0)
 	return f
 }
@@ -56,9 +62,11 @@ func (f *folderViewState) reset(gen uint64) {
 	f.pages = map[string]backend.FolderPage{}
 	f.loading = map[string]bool{}
 	f.errs = map[string]error{}
-	f.lists = map[string]*ui.ListState{}
+	f.lists = map[string]*ui.ScrollState{}
 	f.locatePath, f.locateGUID = "", ""
 }
+
+func (f *folderViewState) publish() { f.view.Update(func(n uint64) uint64 { return n + 1 }) }
 
 // syncFolders drops what an earlier session loaded.
 func (h *Home) syncFolders() *folderViewState {
@@ -74,11 +82,11 @@ func (h *Home) syncFolders() *folderViewState {
 
 // listState keeps each folder's scroll position, so going back to a folder
 // lands where it was left.
-func (f *folderViewState) listState(key string) *ui.ListState {
+func (f *folderViewState) listState(key string) *ui.ScrollState {
 	if st := f.lists[key]; st != nil {
 		return st
 	}
-	st := &ui.ListState{}
+	st := ui.NewScrollState()
 	f.lists[key] = st
 	return st
 }
@@ -108,6 +116,7 @@ func (h *Home) ensureFolderRoots() {
 		<-done
 		h.postCurrent(gen, func() {
 			f.rootsBusy = false
+			defer f.publish()
 			if err != nil {
 				f.rootsErr = err
 				return
@@ -134,11 +143,15 @@ func (h *Home) loadFolderPage(folderPath string) {
 	}
 	gen, scoped := f.generation, client.WithContext(h.scope)
 	f.loading[folderPath] = true
-	sort := backend.ParseFolderSort(f.sort)
+	sort, revision := backend.ParseFolderSort(f.sort), f.sortRevision
 	go func() {
 		page, err := scoped.FolderPage(folderPath, sort)
 		h.postCurrent(gen, func() {
+			if f.sortRevision != revision {
+				return
+			}
 			delete(f.loading, folderPath)
+			defer f.publish()
 			if err != nil {
 				f.errs[folderPath] = err
 				return
@@ -146,6 +159,7 @@ func (h *Home) loadFolderPage(folderPath string) {
 			if page.Path == "" {
 				page.Path = folderPath
 			}
+			delete(f.errs, folderPath)
 			f.pages[folderPath] = page
 		})
 	}()
@@ -172,7 +186,7 @@ func (h *Home) refreshFolder(folderPath string) {
 			f.loading[folderPath] = true
 		}
 	}
-	h.host.Invalidate()
+	f.publish()
 }
 
 // setFolderSort orders every folder anew; the cached ones are dropped.
@@ -182,10 +196,12 @@ func (h *Home) setFolderSort(sort string) {
 		return
 	}
 	f.sort = sort
+	f.sortRevision++
+	f.loading = map[string]bool{}
 	f.pages = map[string]backend.FolderPage{}
 	f.errs = map[string]error{}
 	h.rememberSort(sortKeyFolders, sort)
-	h.host.Invalidate()
+	f.publish()
 }
 
 // locateTrack looks up the song's parent without blocking the view.
@@ -213,6 +229,7 @@ func (h *Home) locateTrack(tr *pluginapi.Track) {
 			folder := path.Dir(filePath)
 			f := h.syncFolders()
 			f.locatePath, f.locateGUID = folder, guid
+			f.locateRequest.Set(request)
 			h.openFolder(folder)
 		})
 	}()

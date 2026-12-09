@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,16 +24,16 @@ func TestGenreArtSheet(t *testing.T) {
 	names = append(names, "资源来自：hrsony.com", "Shoegaze", "Vaporwave", "未命名风格", "Gothic", "Celtic", "Krautrock", "城市民谣", "Math", "Ἑλληνικά", "Zydeco", "Noise", "Dream", "Barbershop", "????")
 	const cell, cols = 150, 7
 	rows := (len(names) + cols - 1) / cols
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Grid(c).Columns(cols).Gap(10).Padding(10).Children(func() {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.Gap(10), style.Padding(10)).Children(func() {
 			for _, n := range names {
-				ui.Column(c).Gap(4).Children(func() {
-					genreArt(c, n, cell, 12)
-					ui.Text(c, n).FontSize(11).SingleLine().Width(cell)
+				ui.Column().Style(style.Gap(4)).Children(func() {
+					genreArt(n, cell, 12)
+					ui.Text(n).Style(style.FontSize(11), style.SingleLine(true), style.Width(cell))
 				})
 			}
 		})
-	}, cols*(cell+10)+10, rows*(cell+30)+20)
+	}, cols*(cell+10)+10, float32(rows*(cell+30)+20))
 	tt.Frame()
 	f, err := os.Create(filepath.Join(dir, "genre-art.png"))
 	if err != nil {

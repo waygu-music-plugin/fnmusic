@@ -5,6 +5,7 @@ import (
 
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,8 +24,8 @@ func TestSortButtonFieldAndDirection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got string
 			control := newSortControl(backend.AlbumListSortPolicy, albumSortFields, backend.AlbumListSortPolicy.Default, func(v string) { got = v })
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(20).Children(func() { control.button(c, "test-sort") })
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() { control.button("test-sort") })
 			}, 600, 300)
 			tt.Frame()
 			if !tt.HasText("排序 · 更新日期 ↓") {

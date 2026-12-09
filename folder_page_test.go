@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/waygu-music-plugin/sdk/pluginapi"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"github.com/waygu-music-plugin/sdk/pluginapi"
 )
 
 // A folder's breadcrumbs start at the library holding it, matching the longest root path.
@@ -64,6 +64,8 @@ func TestFolderSortDropsCachedPages(t *testing.T) {
 
 // nopHost satisfies Host for logic that only asks for a redraw.
 type nopHost struct{ Host }
+
+func (nopHost) Playback() pluginapi.PlaybackControls { return nil }
 
 func (nopHost) Invalidate()                            {}
 func (nopHost) Player() PlayerPort                     { return nil }

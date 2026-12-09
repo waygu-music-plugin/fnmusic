@@ -3,8 +3,8 @@ package fnmusic
 import (
 	"encoding/json"
 
-	"github.com/waygu-music-plugin/sdk/pluginapi/storage"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"github.com/waygu-music-plugin/sdk/pluginapi/storage"
 )
 
 var credentials = storage.For(ID).LegacyCredential("credentials", "")

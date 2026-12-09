@@ -60,7 +60,11 @@ func (c *Client) LibraryPage(sort string, pg, size int) ([]pluginapi.Track, int,
 
 // FavoritesPage returns a page of the songs the listener likes.
 func (c *Client) FavoritesPage(sort string, pg, size int) ([]pluginapi.Track, int, error) {
-	return c.tracks("/favorite-track/list", url.Values{"sort": {FavoriteSortPolicy.Normalize(sort)}}, pg, size)
+	items, total, err := c.tracks("/favorite-track/list", url.Values{"sort": {FavoriteSortPolicy.Normalize(sort)}}, pg, size)
+	for i := range items {
+		items[i].Fav = true
+	}
+	return items, total, err
 }
 
 // PlaylistPage returns a page of the songs of a playlist.

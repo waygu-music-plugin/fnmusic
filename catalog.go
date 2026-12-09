@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/waygu-music-plugin/fnmusic/internal/client"
 	"github.com/waygu-music-plugin/sdk/pluginapi"
 	"github.com/waygu-music-plugin/sdk/pluginapi/paging"
-	"github.com/waygu-music-plugin/fnmusic/internal/client"
 )
 
 const (
@@ -104,7 +104,6 @@ type Catalog struct {
 	Albums, Artists, Genres     *paging.Pager[pluginapi.Playlist]
 	ArtistAlbums                map[int64]*paging.Pager[pluginapi.Playlist]
 	discoveryPreviews           map[string]*paging.Pager[pluginapi.Track]
-	discoveryRefreshing         bool
 
 	LibrarySort, FavoriteSort, AlbumSort, AlbumDetailSort string
 	ArtistSort, ArtistTrackSort, ArtistAlbumSort          string
@@ -464,7 +463,6 @@ func (c *Catalog) GenresList() *paging.Pager[pluginapi.Playlist] {
 
 func (c *Catalog) activate(ctx context.Context) {
 	c.scope = ctx
-	c.discoveryRefreshing = false
 	for _, list := range c.Lists {
 		if list.Pages != nil {
 			list.Pages.SetScope(ctx)

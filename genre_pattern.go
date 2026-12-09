@@ -7,6 +7,7 @@ package fnmusic
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,16 +31,16 @@ func (r *genreRand) between(lo, hi float32) float32 { return lo + (hi-lo)*r.f() 
 
 // genrePalette is a style's colors: a deep ground, a lighter one, and two
 // accents, from a hue its name gives.
-type genrePalette struct{ deep, ground, accent, spark ui.Color }
+type genrePalette struct{ deep, ground, accent, spark style.Color }
 
 func paletteOf(r *genreRand) genrePalette {
 	hue := r.between(0, 360)
 	turn := r.between(30, 150) // how far the accent is around the wheel
 	return genrePalette{
-		deep:   ui.Oklch(0.28, 0.09, hue),
-		ground: ui.Oklch(0.46, 0.13, hue+18),
-		accent: ui.Oklch(0.74, 0.15, hue+turn),
-		spark:  ui.Oklch(0.9, 0.07, hue+turn+40),
+		deep:   style.Oklch(0.28, 0.09, hue),
+		ground: style.Oklch(0.46, 0.13, hue+18),
+		accent: style.Oklch(0.74, 0.15, hue+turn),
+		spark:  style.Oklch(0.9, 0.07, hue+turn+40),
 	}
 }
 
@@ -58,7 +59,7 @@ func drawGeneratedArt(p *ui.Painter, g geo, name string, radius float32) {
 		// The style's first letter, large and faint in a corner, tells
 		// apart two styles that came out alike.
 		p.RichText(g.x(0.08), g.y(0.62), g.s(0.9), ui.Span{
-			Text: monogram(name), Size: g.s(0.34), Weight: 800, Color: white.Alpha(0.16),
+			Text: monogram(name), Style: style.Of(style.FontSize(g.s(0.34)), style.FontWeight(800), style.TextColor(white.Alpha(0.16))),
 		})
 	})
 }
@@ -77,7 +78,7 @@ func layoutOrbits(p *ui.Painter, g geo, r *genreRand, c genrePalette) {
 // layoutStripes is bands across the cover at a turn.
 func layoutStripes(p *ui.Painter, g geo, r *genreRand, c genrePalette) {
 	angle := r.between(-40, 40)
-	p.Transform(ui.Rotation(angle), g.x(0.5), g.y(0.5), func() {
+	p.Transform(ui.Rotation(angle).Around(g.x(0.5), g.y(0.5)), func() {
 		y := float32(-0.3)
 		for i := 0; y < 1.3; i++ {
 			h := r.between(0.04, 0.14)

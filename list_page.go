@@ -2,27 +2,28 @@ package fnmusic
 
 import (
 	"fmt"
-	"strings"
 	backend "github.com/waygu-music-plugin/fnmusic/internal/client"
+	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (h *Home) listHeader(c *ui.Context, l *List) {
-	t := c.Theme()
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
+func (h *Home) listHeader(l *List) {
+	ui.Row().Style(s.Gap(28), s.Align(s.End), s.Padding(0, 0, 26, 0)).Children(func() {
 		if l.Spec.Kind == ListGenre && l.CoverURL == "" {
 			// A style has no cover; its own art stands for it, not its
 			// first song's.
-			genreArt(c, l.Name, 212, 14).Shadow(0, 18, 40, -10, ui.RGBA(0, 0, 0, 0.24))
+			genreArt(l.Name, 212, 14).Style(s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: s.RGBA(0, 0, 0, 0.24)}))
 		} else {
-			h.coverAtSize(c, l.Cover(), 212, 14).Shadow(0, 18, 40, -10, ui.RGBA(0, 0, 0, 0.24))
+			h.coverAtSize(l.Cover(), 212, 14).Style(s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: s.RGBA(0, 0, 0, 0.24)}))
 		}
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+
 			if l.HeaderKind != "" && l.HeaderKind != l.Name {
-				ui.Text(c, l.HeaderKind).FontSize(12).FontWeight(600).TextColor(t.Accent)
+				ui.Text(l.HeaderKind).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.Accent))
 			}
-			ui.Text(c, l.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.Text(l.Name).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
 			meta := []string{"飞牛音乐"}
 			if l.Sub != "" {
 				meta = append(meta, l.Sub)
@@ -31,23 +32,23 @@ func (h *Home) listHeader(c *ui.Context, l *List) {
 				meta = append(meta, fmt.Sprintf("%d 首", l.Pages.Total()))
 			}
 			if len(meta) > 0 {
-				ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(t.TextMuted)
+				ui.Text(strings.Join(meta, " · ")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				if actionPill(c, "fnmusic-list-play", iconPlay, "播放", true).Clicked() {
+			ui.Row().Style(s.Gap(10), s.Margin(10, 0, 0, 0), s.Align(s.Center)).Children(func() {
+				actionPill("fnmusic-list-play", iconPlay, "播放", true).OnClick(func() {
 					PlayList(h.host.Player(), l, 0)
-				}
+				})
 				shuffleLabel := "随机播放"
 				if l.shuffling() {
 					shuffleLabel = "正在准备…"
 				}
-				if actionPill(c, "fnmusic-list-shuffle", iconShuffle, shuffleLabel, false).Clicked() {
+				actionPill("fnmusic-list-shuffle", iconShuffle, shuffleLabel, false).OnClick(func() {
 					ShuffleList(h.scope, h.host.Player(), l, h.host.Post)
-				}
-				h.moreButton(c, "fnmusic-list-more", func(m *ui.Menu) { h.listMenu(m, l) })
-				ui.Box(c).Grow(1)
+				})
+				h.moreButton("fnmusic-list-more", func(m *ui.Menu) { h.listMenu(m, l) })
+				ui.Box().Style(s.Grow(1))
 				if control, ok := h.listSort(l); ok {
-					control.button(c, "fnmusic-list-sort")
+					control.button("fnmusic-list-sort")
 				}
 			})
 		})
@@ -56,15 +57,15 @@ func (h *Home) listHeader(c *ui.Context, l *List) {
 
 // artistListHeader keeps the artist-view switch in the same row on both the
 // song and album pages. The song actions sit below it.
-func (h *Home) artistListHeader(c *ui.Context, l *List) {
-	t := c.Theme()
-	ui.Row(c).Gap(28).AlignItems(ui.Start).Padding(0, 12, 26, 12).Children(func() {
-		h.coverAtSize(c, l.Cover(), 212, 14).Shadow(0, 18, 40, -10, ui.RGBA(0, 0, 0, 0.24))
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+func (h *Home) artistListHeader(l *List) {
+	ui.Row().Style(s.Gap(28), s.Align(s.Start), s.Padding(0, 12, 26, 12)).Children(func() {
+		h.coverAtSize(l.Cover(), 212, 14).Style(s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: s.RGBA(0, 0, 0, 0.24)}))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+
 			if l.HeaderKind != "" && l.HeaderKind != l.Name {
-				ui.Text(c, l.HeaderKind).FontSize(12).FontWeight(600).TextColor(t.Accent)
+				ui.Text(l.HeaderKind).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.Accent))
 			}
-			ui.Text(c, l.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.Text(l.Name).Style(s.FontSize(30), s.FontWeight(800), s.LetterSpacing(-0.6), s.MaxLines(2), s.LineHeight(1.2))
 			meta := []string{"飞牛音乐"}
 			if l.Sub != "" {
 				meta = append(meta, l.Sub)
@@ -72,75 +73,75 @@ func (h *Home) artistListHeader(c *ui.Context, l *List) {
 			if l.Pages.Total() >= 0 {
 				meta = append(meta, fmt.Sprintf("%d 首", l.Pages.Total()))
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(t.TextMuted)
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				h.artistTabs(c, l.ID, l.Spec.Ref, 0)
-				ui.Box(c).Grow(1)
+			ui.Text(strings.Join(meta, " · ")).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Gap(10), s.Margin(10, 0, 0, 0), s.Align(s.Center)).Children(func() {
+				h.artistTabs(l.ID, l.Spec.Ref, 0)
+				ui.Box().Style(s.Grow(1))
 				if control, ok := h.listSort(l); ok {
-					control.button(c, "fnmusic-artist-track-sort")
+					control.button("fnmusic-artist-track-sort")
 				}
 			})
-			ui.Row(c).Gap(10).Margin(2, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				if actionPill(c, "fnmusic-list-play", iconPlay, "播放", true).Clicked() {
+			ui.Row().Style(s.Gap(10), s.Margin(2, 0, 0, 0), s.Align(s.Center)).Children(func() {
+				actionPill("fnmusic-list-play", iconPlay, "播放", true).OnClick(func() {
 					PlayList(h.host.Player(), l, 0)
-				}
+				})
 				shuffleLabel := "随机播放"
 				if l.shuffling() {
 					shuffleLabel = "正在准备…"
 				}
-				if actionPill(c, "fnmusic-list-shuffle", iconShuffle, shuffleLabel, false).Clicked() {
+				actionPill("fnmusic-list-shuffle", iconShuffle, shuffleLabel, false).OnClick(func() {
 					ShuffleList(h.scope, h.host.Player(), l, h.host.Post)
-				}
-				h.moreButton(c, "fnmusic-list-more", func(m *ui.Menu) { h.listMenu(m, l) })
+				})
+				h.moreButton("fnmusic-list-more", func(m *ui.Menu) { h.listMenu(m, l) })
 			})
 		})
 	})
 }
 
-func (h *Home) artistListHeaderSkeleton(c *ui.Context, l *List) {
-	ui.Row(c).Gap(28).AlignItems(ui.Start).Padding(0, 12, 26, 12).Children(func() {
-		bone(c, 14).Size(212, 212)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			textBone(c, 12, 1.3).Width(36)
-			textBone(c, 30, 1.2).WidthPercent(48)
-			textBone(c, 13, 1.3).Width(180)
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				bone(c, 12).Height(24).Width(116)
-				ui.Box(c).Grow(1)
+func (h *Home) artistListHeaderSkeleton(l *List) {
+	ui.Row().Style(s.Gap(28), s.Align(s.Start), s.Padding(0, 12, 26, 12)).Children(func() {
+		bone(14).Style(s.Width(212), s.Height(212))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+			textBone(12, 1.3).Style(s.Width(36))
+			textBone(30, 1.2).Style(s.Width(s.Percent(48)))
+			textBone(13, 1.3).Style(s.Width(180))
+			ui.Row().Style(s.Gap(10), s.Margin(10, 0, 0, 0), s.Align(s.Center)).Children(func() {
+				bone(12).Style(s.Height(24), s.Width(116))
+				ui.Box().Style(s.Grow(1))
 				if _, ok := h.listSort(l); ok {
-					bone(c, 15).Height(30).Width(140)
+					bone(15).Style(s.Height(30), s.Width(140))
 				}
 			})
-			ui.Row(c).Gap(10).Margin(2, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				bone(c, 18).Size(92, 36)
-				bone(c, 18).Size(120, 36)
-				bone(c, 17).Size(34, 34)
+			ui.Row().Style(s.Gap(10), s.Margin(2, 0, 0, 0), s.Align(s.Center)).Children(func() {
+				bone(18).Style(s.Width(92), s.Height(36))
+				bone(18).Style(s.Width(120), s.Height(36))
+				bone(17).Style(s.Width(34), s.Height(34))
 			})
 		})
 	})
 }
 
-func (h *Home) listPage(c *ui.Context) {
+func (h *Home) listPage() {
 	l := h.state.Catalog().ListForRoute(h.route.ID, h.route.Kind, h.route.Query)
 	if h.route.Page == PageLibrary {
 		l = h.state.Catalog().ListFor(backend.LibraryID)
 	}
 	if l != nil && l.Pages != nil {
-		h.renderTracks(c, l.Pages, TrackView{
+		h.renderTracks(l.Pages, TrackView{
 			Title: l.Name, Sub: l.Kind, Cover: listHeroCover(l),
 			OnPlay: func(i int) { PlayList(h.host.Player(), l, i) },
-			Header: func(c *ui.Context) {
+			Header: func() {
 				if l.Spec.Kind == ListArtist {
-					h.artistListHeader(c, l)
+					h.artistListHeader(l)
 				} else {
-					h.listHeader(c, l)
+					h.listHeader(l)
 				}
 			},
-			HeaderSkeleton: func(c *ui.Context) {
+			HeaderSkeleton: func() {
 				if l.Spec.Kind == ListArtist {
-					h.artistListHeaderSkeleton(c, l)
+					h.artistListHeaderSkeleton(l)
 				} else {
-					h.listHeaderSkeleton(c, l)
+					h.listHeaderSkeleton(l)
 				}
 			},
 			Menu:     h.trackMenu,
@@ -152,13 +153,13 @@ func (h *Home) listPage(c *ui.Context) {
 		})
 	} else {
 		fallback := h.routeListSkeleton()
-		h.platformTrackSkeleton(c, TrackView{
+		h.platformTrackSkeleton(TrackView{
 			ShowAlbum: fallback.Spec.Kind != ListAlbum && fallback.Spec.Kind != ListArtist,
-			HeaderSkeleton: func(c *ui.Context) {
+			HeaderSkeleton: func() {
 				if fallback.Spec.Kind == ListArtist {
-					h.artistListHeaderSkeleton(c, fallback)
+					h.artistListHeaderSkeleton(fallback)
 				} else {
-					h.listHeaderSkeleton(c, fallback)
+					h.listHeaderSkeleton(fallback)
 				}
 			},
 		})
@@ -189,22 +190,22 @@ func (h *Home) routeListSkeleton() *List {
 
 // listHeaderSkeleton reserves the whole list header without exposing the
 // labels or actions already known to the page.
-func (h *Home) listHeaderSkeleton(c *ui.Context, l *List) {
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		bone(c, 14).Size(212, 212)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+func (h *Home) listHeaderSkeleton(l *List) {
+	ui.Row().Style(s.Gap(28), s.Align(s.End), s.Padding(0, 0, 26, 0)).Children(func() {
+		bone(14).Style(s.Width(212), s.Height(212))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
 			if l == nil || l.HeaderKind != "" && l.HeaderKind != l.Name {
-				textBone(c, 12, 1.3).Width(36)
+				textBone(12, 1.3).Style(s.Width(36))
 			}
-			textBone(c, 30, 1.2).WidthPercent(48)
-			textBone(c, 13, 1.3).Width(180)
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-				bone(c, 18).Size(92, 36)
-				bone(c, 18).Size(120, 36)
-				bone(c, 17).Size(34, 34)
-				ui.Box(c).Grow(1)
+			textBone(30, 1.2).Style(s.Width(s.Percent(48)))
+			textBone(13, 1.3).Style(s.Width(180))
+			ui.Row().Style(s.Gap(10), s.Margin(10, 0, 0, 0), s.Align(s.Center)).Children(func() {
+				bone(18).Style(s.Width(92), s.Height(36))
+				bone(18).Style(s.Width(120), s.Height(36))
+				bone(17).Style(s.Width(34), s.Height(34))
+				ui.Box().Style(s.Grow(1))
 				if _, ok := h.listSort(l); ok {
-					bone(c, 15).Height(30).Width(126)
+					bone(15).Style(s.Height(30), s.Width(126))
 				}
 			})
 		})

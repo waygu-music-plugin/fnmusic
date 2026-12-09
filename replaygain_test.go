@@ -22,7 +22,7 @@ func TestReplayGainSwitch(t *testing.T) {
 	prefs := &platformPreferences{}
 	saves := 0
 	h := NewHome(NewState(), host, NewRuntime(NewState(), prefs, func() { saves++ }))
-	tt := ui.NewTester(func(c *ui.Context) { h.replayGainSettings(c, *c.Theme()) }, 800, 100)
+	tt := ui.NewTester(func() { c := ui.Current(); h.replayGainSettings(*c.Theme()) }, 800, 100)
 	tt.Frame()
 	if err := tt.Click("启用音量均衡"); err != nil {
 		t.Fatal(err)
