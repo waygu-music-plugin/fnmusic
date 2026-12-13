@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/waygu-music-plugin/sdk/pluginapi"
+	"github.com/waygu-music-plugin/sdk/pluginapi/lyrics"
 )
 
 // Small Feiniu cover downloads are capped at 240px before shared artwork
@@ -302,6 +303,24 @@ func TestChooseLyrics(t *testing.T) {
 	// Offset 500: lines show half a second sooner.
 	if got := shift(synced, 500); got != "[00:00.500]一\n[00:05.000]二" {
 		t.Errorf("shifted: %q", got)
+	}
+}
+
+// Feiniu's offset moves both lyric lines and word timing, and timestamp-only files do not replace lyrics.
+func TestChooseEnhancedLyricsWithOffset(t *testing.T) {
+	var list lyricList
+	err := json.Unmarshal([]byte(`{"preferred":"empty","list":[
+		{"guid":"empty","content":"[00:01]<00:01><00:02>","source":1},
+		{"guid":"enhanced","content":"[offset:+100]\n[00:00.10]<00:00.20>你<00:00.60>好<00:01.00>","source":2,"offset":500}
+	]}`), &list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ms = time.Millisecond
+	lines := lyrics.Build(chooseLyrics(list), "", "")
+	want := []lyrics.Word{{Text: "你", Start: 0, End: 200 * ms}, {Text: "好", Start: 200 * ms, End: 600 * ms}}
+	if len(lines) != 1 || !lines[0].Timed || lines[0].Text != "你好" || lines[0].At != 0 || lines[0].End != 600*ms || !slices.Equal(lines[0].Words, want) {
+		t.Fatalf("shifted lyrics = %+v, want words %+v", lines, want)
 	}
 }
 

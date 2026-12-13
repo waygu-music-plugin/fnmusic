@@ -24,6 +24,7 @@ type lyricList struct {
 
 var (
 	stamp     = regexp.MustCompile(`[\[［](\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?[\]］]`)
+	wordStamp = regexp.MustCompile(`<(\d+):(\d+)(?:[.:](\d+))?>`)
 	leading   = regexp.MustCompile(`^(?:\s*[\[［]\d{1,3}:\d{2}(?:[.:]\d{1,3})?[\]］])+`)
 	offsetTag = regexp.MustCompile(`(?i)^\s*\[\s*offset\s*:\s*([+-]?\d+)\s*\]\s*$`)
 )
@@ -34,6 +35,7 @@ func synced(content string) int {
 	for _, line := range strings.Split(content, "\n") {
 		if loc := leading.FindStringIndex(line); loc != nil {
 			rest := stamp.ReplaceAllString(line[loc[1]:], "")
+			rest = wordStamp.ReplaceAllString(rest, "")
 			if strings.TrimSpace(rest) != "" {
 				n++
 			}
@@ -123,7 +125,7 @@ func chooseLyrics(l lyricList) string {
 	return ""
 }
 
-// shift moves the lines of LRC by what the listener adjusted them: the
+// shift moves the lines and words of LRC by what the listener adjusted: the
 // service's offset, which shows lines sooner when positive, less the
 // lines' own, which shows them later.
 func shift(content string, offset int) string {
@@ -143,21 +145,29 @@ func shift(content string, offset int) string {
 	if delta == 0 {
 		return strings.Join(kept, "\n")
 	}
-	for i, line := range kept {
-		kept[i] = stamp.ReplaceAllStringFunc(line, func(s string) string {
-			m := stamp.FindStringSubmatch(s)
-			min, _ := strconv.Atoi(m[1])
-			sec, _ := strconv.Atoi(m[2])
+	move := func(line string, pattern *regexp.Regexp, format string) string {
+		return pattern.ReplaceAllStringFunc(line, func(s string) string {
+			m := pattern.FindStringSubmatch(s)
+			minutes, minErr := strconv.Atoi(m[1])
+			seconds, secErr := strconv.Atoi(m[2])
+			if minErr != nil || secErr != nil || minutes > 999 || seconds > 99 {
+				return s
+			}
 			ms := 0
 			if m[3] != "" {
-				ms, _ = strconv.Atoi(m[3])
-				for k := len(m[3]); k < 3; k++ {
+				fraction := m[3][:min(len(m[3]), 3)]
+				ms, _ = strconv.Atoi(fraction)
+				for k := len(fraction); k < 3; k++ {
 					ms *= 10
 				}
 			}
-			t := max(0, (min*60+sec)*1000+ms+delta)
-			return fmt.Sprintf("[%02d:%02d.%03d]", t/60000, t/1000%60, t%1000)
+			t := max(0, (minutes*60+seconds)*1000+ms+delta)
+			return fmt.Sprintf(format, t/60000, t/1000%60, t%1000)
 		})
+	}
+	for i, line := range kept {
+		line = move(line, stamp, "[%02d:%02d.%03d]")
+		kept[i] = move(line, wordStamp, "<%02d:%02d.%03d>")
 	}
 	return strings.Join(kept, "\n")
 }
